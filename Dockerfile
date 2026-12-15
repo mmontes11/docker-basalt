@@ -41,15 +41,20 @@ ARG UV_VERSION=0.11.11
 # stage does not copy. No CUDA toolkit here: nothing is compiled.
 FROM ubuntu:24.04 AS builder
 
+# Global ARGs reach the stage only when re-declared here.
+ARG BASALT_VERSION
+ARG BASALT_SHA256
+ARG UV_VERSION
+
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates curl python3 \
     && rm -rf /var/lib/apt/lists/*
 
-RUN UV_INSTALL_DIR=/usr/local/bin \
-    curl -LsSf https://astral.sh/uv/${UV_VERSION}/install.sh | sh
+RUN curl -LsSf https://astral.sh/uv/${UV_VERSION}/install.sh | \
+    env UV_INSTALL_DIR=/usr/local/bin sh
 
 WORKDIR /opt/basalt
-RUN curl -sSL -o basalt.tar.gz \
+RUN curl -fsSL -o basalt.tar.gz \
         "https://github.com/jesdga95/basalt/releases/download/v${BASALT_VERSION}/basalt-v${BASALT_VERSION}-linux-x64.tar.gz" \
     && echo "${BASALT_SHA256}  basalt.tar.gz" | sha256sum -c - \
     && tar -xzf basalt.tar.gz --strip-components=1 \
