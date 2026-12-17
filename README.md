@@ -1,6 +1,6 @@
 # docker-basalt
 
-Docker image for [Basalt](https://github.com/jesdga95/basalt), the local LLM inference engine optimized for NVIDIA Blackwell GPUs, to be used as a [Pod of my homelab](https://github.com/mmontes11/k8s-ai)
+Docker image for [Basalt](https://github.com/jesdga95/basalt), the local LLM inference engine optimized for NVIDIA Blackwell GPUs, to be used in [k8s-ai](https://github.com/mmontes11/k8s-ai)
 
 ## Features
 
