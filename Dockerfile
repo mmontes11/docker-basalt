@@ -1,68 +1,10 @@
-# syntax=docker/dockerfile:1
-#
-# Container image for Basalt: the engine, the Python server and its venv on an
-# NVIDIA CUDA 13 runtime, compiled from the pinned upstream release's source.
-#
-# Build:
-#   docker build -t basalt .
-#   docker build -t basalt --build-arg BASALT_MODELS=all .
-#
-# The host needs an NVIDIA Blackwell GPU (compute capability 12.0) and a driver
-# of the R580 branch or newer; the GPU reaches the container through the NVIDIA
-# container runtime. Building needs no GPU: the engine is compiled for sm_120
-# with no device present, and nothing runs CUDA during the build.
-#
-# BASALT_MODELS picks the engine shapes compiled in (upstream's
-# cmake/models.cmake): the default builds only qwen4exp, the shape Qwen4-35B-A3B
-# runs on, which is all this image serves; "all" builds every model, and a
-# semicolon list ("qwen4exp;deepseek41") builds the ones named. A pack of a
-# model the build left out fails at load.
-#
-# The tree inside the image is the source build's, with the venv already
-# installed: bin/, serve/, tools/, data/ and .venv/ under one top directory. A
-# binary finds its install root as the directory above itself, and reads the
-# expert profiles from <install root>/data/profiles, execs the python of
-# <install root>/.venv for `basalt serve` and looks for the basalt-vision
-# sidecar beside itself. The top directory is the same fixed path in both stages
-# because the venv's own scripts name it absolutely.
-#
-# The server runs as the unprivileged user basalt (uid and gid 1000) and writes
-# only to /data and /tmp, so the image runs with a read-only root
-# (--read-only --tmpfs /tmp). See the upstream docs/platforms.md#container-image.
-#
-# Mounts:
-#   /config  init.sh and basalt_config.json (v2), read-only. The entrypoint runs
-#            /config/init.sh when present — where the model packs get downloaded,
-#            with the hf CLI this image carries — and then serves the config.
-#   /data    writable by uid 1000. Since HOME is pinned there, the server's
-#            folder per model under ~/.cache/basalt: its engine log and, when
-#            the conversation disk tier is on, that tier. Point totals-file at
-#            here when the config lives on the read-only /config mount, whose
-#            default (<config>.totals.json beside it) cannot be written.
-#   /models  the .basalt model files, named by their mount path in the config;
-#            writable, so the init script can download into it
-#
-# The entrypoint is /usr/local/bin/basalt-entrypoint: it runs /config/init.sh
-# and then `basalt serve --config /config/basalt_config.json --host 0.0.0.0`,
-# bound so a mapped port reaches the server (loopback is the built-in default).
-# Arguments given after the image name follow it, e.g. --api-key KEY. The served
-# port is server.port (8080) and the host mapping has to match it.
-
 ARG CUDA_TAG=13.4.3
 ARG BASALT_VERSION=0.8.0
-# Engine shapes compiled into the image; see cmake/models.cmake upstream.
 ARG BASALT_MODELS=qwen4exp
-# The hf CLI version the init script downloads the packs with.
 ARG HF_HUB_VERSION=2.8.0
 
-# ------------------------------------------------------------------ build stage
-# Clones the pinned release's source and compiles the engine and the server's
-# venv: cmake/python_env.cmake makes .venv with uv on the image's
-# /usr/bin/python3, which the final stage has at the same path: never on a
-# Python uv would download, which the final stage does not copy.
 FROM nvidia/cuda:${CUDA_TAG}-devel-ubuntu24.04 AS builder
 
-# Global ARGs reach the stage only when re-declared here.
 ARG BASALT_VERSION
 ARG BASALT_MODELS
 
@@ -79,20 +21,14 @@ RUN cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBASALT_MODELS="${BASALT_MOD
     && UV_PYTHON=/usr/bin/python3 UV_PYTHON_PREFERENCE=only-system UV_PYTHON_DOWNLOADS=never \
        cmake --build build -j"$(nproc)"
 
-# ----------------------------------------------------------------- final stage
 FROM nvidia/cuda:${CUDA_TAG}-runtime-ubuntu24.04
 
-# The base already carries cuBLAS, the one CUDA library the engine loads (the
-# CUDA runtime is linked into it). python3 is what the venv's python points at;
-# the FFmpeg libraries are loaded at run time for video input.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         ca-certificates libavcodec60 libavformat60 libavutil58 libswscale7 \
         python3 python3-venv \
     && rm -rf /var/lib/apt/lists/*
 
-# The hf CLI, for the init script that downloads the model packs: its own venv
-# beside the server's, so the server's locked one stays untouched.
 ARG HF_HUB_VERSION
 RUN python3 -m venv /opt/hf \
     && /opt/hf/bin/pip install --no-cache-dir "huggingface_hub==${HF_HUB_VERSION}" \
@@ -100,8 +36,6 @@ RUN python3 -m venv /opt/hf \
 
 WORKDIR /opt/basalt
 
-# The runtime tree: the binaries, the server and the tools it imports, the data/
-# the engine reads, the venv, and the licences.
 COPY --from=builder /opt/basalt/.venv            /opt/basalt/.venv
 COPY --from=builder /opt/basalt/bin              /opt/basalt/bin
 COPY --from=builder /opt/basalt/serve            /opt/basalt/serve
@@ -114,13 +48,8 @@ COPY --from=builder /opt/basalt/LICENSE \
                   /opt/basalt/THIRD_PARTY_LICENSES \
                   /opt/basalt/
 
-# The bytecode is compiled here, as the read-only tree cannot take it at run
-# time; unchecked-hash keeps it valid whatever the files' times.
 RUN python3 -m compileall -q -j 0 --invalidation-mode unchecked-hash \
         /opt/basalt/serve /opt/basalt/tools /opt/basalt/.venv/lib
-
-# The entrypoint: the init script first, then the server (see the header).
-COPY entrypoint.sh /usr/local/bin/basalt-entrypoint
 
 # The ubuntu base's own uid 1000 user gives way to basalt, which owns /data and
 # nothing else: the tree under /opt/basalt stays root's.
@@ -140,4 +69,4 @@ USER 1000:1000
 
 EXPOSE 8080
 
-ENTRYPOINT ["basalt-entrypoint"]
+ENTRYPOINT ["basalt", "serve", "--config", "/data/basalt_config.json", "--host", "0.0.0.0"]
