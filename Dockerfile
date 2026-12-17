@@ -1,10 +1,10 @@
-ARG CUDA_TAG=13.4.3
+ARG CUDA_VERSION=13.4.3
 ARG BASALT_VERSION=0.8.0
 ARG BASALT_MODELS=qwen4exp
 ARG UV_VERSION=0.12.19
 ARG HF_HUB_VERSION=2.8.0
 
-FROM nvidia/cuda:${CUDA_TAG}-devel-ubuntu24.04 AS builder
+FROM nvidia/cuda:${CUDA_VERSION}-devel-ubuntu24.04 AS builder
 
 ARG BASALT_VERSION
 ARG BASALT_MODELS
@@ -22,7 +22,7 @@ RUN cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBASALT_MODELS="${BASALT_MOD
     && UV_PYTHON=/usr/bin/python3 UV_PYTHON_PREFERENCE=only-system UV_PYTHON_DOWNLOADS=never \
        cmake --build build -j"$(nproc)"
 
-FROM nvidia/cuda:${CUDA_TAG}-runtime-ubuntu24.04
+FROM nvidia/cuda:${CUDA_VERSION}-runtime-ubuntu24.04
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
