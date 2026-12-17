@@ -69,4 +69,4 @@ USER 1000:1000
 
 EXPOSE 8080
 
-ENTRYPOINT ["basalt", "serve", "--config", "/data/basalt_config.json", "--host", "0.0.0.0"]
+ENTRYPOINT ["basalt"]
