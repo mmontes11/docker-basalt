@@ -1,6 +1,7 @@
 ARG CUDA_TAG=13.4.3
 ARG BASALT_VERSION=0.8.0
 ARG BASALT_MODELS=qwen4exp
+ARG UV_VERSION=0.12.19
 ARG HF_HUB_VERSION=2.8.0
 
 FROM nvidia/cuda:${CUDA_TAG}-devel-ubuntu24.04 AS builder
@@ -25,14 +26,21 @@ FROM nvidia/cuda:${CUDA_TAG}-runtime-ubuntu24.04
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
-        ca-certificates libavcodec60 libavformat60 libavutil58 libswscale7 \
-        python3 python3-venv \
+        ca-certificates curl libavcodec60 libavformat60 libavutil58 libswscale7 \
+        python3 \
     && rm -rf /var/lib/apt/lists/*
 
+# The hf CLI installs through uv: the tool environment lives at /opt/uv/tools
+# and its executable at /usr/local/bin, both readable by the uid 1000 runtime
+# user. The interpreter is the system's, as in the builder stage.
+ARG UV_VERSION
 ARG HF_HUB_VERSION
-RUN python3 -m venv /opt/hf \
-    && /opt/hf/bin/pip install --no-cache-dir "huggingface_hub==${HF_HUB_VERSION}" \
-    && ln -s /opt/hf/bin/hf /usr/local/bin/hf
+RUN curl -LsSf "https://astral.sh/uv/${UV_VERSION}/install.sh" -o /tmp/install-uv.sh \
+    && UV_INSTALL_DIR=/opt/uv/bin sh /tmp/install-uv.sh \
+    && rm -f /tmp/install-uv.sh \
+    && UV_TOOL_DIR=/opt/uv/tools UV_TOOL_BIN_DIR=/usr/local/bin \
+       UV_PYTHON=/usr/bin/python3 UV_PYTHON_PREFERENCE=only-system UV_PYTHON_DOWNLOADS=never \
+       /opt/uv/bin/uv tool install "huggingface_hub==${HF_HUB_VERSION}"
 
 WORKDIR /opt/basalt
 
