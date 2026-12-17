@@ -6,7 +6,7 @@ Docker image for [Basalt](https://github.com/jesdga95/basalt), the local LLM inf
 
 - **Blackwell (sm_120)**: built for compute capability 12.0; needs an NVIDIA driver of the R580 branch or newer
 - **CUDA 13**: `nvidia/cuda:13.4.3` runtime base, cuBLAS included
-- **Pinned source build**: the engine is compiled from the pinned upstream release's source, with only the `qwen4exp` shape (`BASALT_MODELS`, the one Qwen4-35B-A3B runs on) unless overridden; no GPU is needed to build
+- **Pinned source build**: the engine is compiled from the pinned upstream release's source, with the `qwen4exp` and `gemma4` shapes (`BASALT_MODELS`, the two Qwen4-35B-A3B and Gemma 4 26B A4B run on) unless overridden; override with a semicolon list of the upstream architecture ids, or `all` at the cost of build time; no GPU is needed to build
 - **hf CLI built in**: the image carries `hf`, so an init script — run by an init container, as in the homelab manifests — can download the model packs before the server starts
 - **OpenAI and Anthropic APIs**: the server speaks both, plus a web console, Prometheus `/metrics` and an OpenAPI document at `/openapi.json`
 
