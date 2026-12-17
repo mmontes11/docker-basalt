@@ -53,23 +53,19 @@ jobs:
             echo "No tags found"
           fi
 
-      - name: Check if a rebuild is needed
+      - name: Check if version changed
         id: check
         run: |
-          if [[ "${{ steps.version.outputs.VERSION }}" != "${{ steps.tag-version.outputs.TAG_VERSION }}" ]]; then
-            echo "REBUILD=true" >> $GITHUB_OUTPUT
-            echo "Version changed from ${{ steps.tag-version.outputs.TAG_VERSION }} to ${{ steps.version.outputs.VERSION }}"
-          elif [[ -n "${{ steps.tag-version.outputs.TAG_VERSION }}" ]] \
-               && [[ -n "$(git diff --name-only "v${{ steps.tag-version.outputs.TAG_VERSION }}"..HEAD -- Dockerfile entrypoint.sh)" ]]; then
-            echo "REBUILD=true" >> $GITHUB_OUTPUT
-            echo "Image recipe changed since v${{ steps.tag-version.outputs.TAG_VERSION }}"
+          if [[ "${{ steps.version.outputs.VERSION }}" == "${{ steps.tag-version.outputs.TAG_VERSION }}" ]]; then
+            echo "VERSION_CHANGED=false" >> $GITHUB_OUTPUT
+            echo "Version unchanged, skipping release"
           else
-            echo "REBUILD=false" >> $GITHUB_OUTPUT
-            echo "Version and image recipe unchanged, skipping release"
+            echo "VERSION_CHANGED=true" >> $GITHUB_OUTPUT
+            echo "Version changed from ${{ steps.tag-version.outputs.TAG_VERSION }} to ${{ steps.version.outputs.VERSION }}"
           fi
 
       - name: Create tag
-        if: steps.check.outputs.REBUILD == 'true'
+        if: steps.check.outputs.VERSION_CHANGED == 'true'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -77,7 +73,7 @@ jobs:
           git push origin "v${{ steps.version.outputs.VERSION }}" --force
 
       - name: Publish Docker image
-        if: steps.check.outputs.REBUILD == 'true'
+        if: steps.check.outputs.VERSION_CHANGED == 'true'
         uses: docker/build-push-action@v7
         with:
           context: .
@@ -94,7 +90,7 @@ jobs:
             org.opencontainers.image.revision=${{ github.sha }}
 
       - name: Create GitHub Release
-        if: steps.check.outputs.REBUILD == 'true'
+        if: steps.check.outputs.VERSION_CHANGED == 'true'
         uses: softprops/action-gh-release@v3
         with:
           tag_name: v${{ steps.version.outputs.VERSION }}
