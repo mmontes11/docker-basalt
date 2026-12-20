@@ -53,15 +53,20 @@ jobs:
             echo "No tags found"
           fi
 
-      - name: Check if version changed
+      - name: Check if release is needed
         id: check
         run: |
-          if [[ "${{ steps.version.outputs.VERSION }}" == "${{ steps.tag-version.outputs.TAG_VERSION }}" ]]; then
+          VERSION="${{ steps.version.outputs.VERSION }}"
+          TAG_VERSION="${{ steps.tag-version.outputs.TAG_VERSION }}"
+          if [[ "$VERSION" != "$TAG_VERSION" ]]; then
+            echo "VERSION_CHANGED=true" >> $GITHUB_OUTPUT
+            echo "Version changed from $TAG_VERSION to $VERSION"
+          elif git diff --quiet "v$TAG_VERSION" -- Dockerfile; then
             echo "VERSION_CHANGED=false" >> $GITHUB_OUTPUT
-            echo "Version unchanged, skipping release"
+            echo "Version unchanged and Dockerfile untouched, skipping release"
           else
             echo "VERSION_CHANGED=true" >> $GITHUB_OUTPUT
-            echo "Version changed from ${{ steps.tag-version.outputs.TAG_VERSION }} to ${{ steps.version.outputs.VERSION }}"
+            echo "Version unchanged but Dockerfile changed since v$TAG_VERSION, rebuilding"
           fi
 
       - name: Create tag
